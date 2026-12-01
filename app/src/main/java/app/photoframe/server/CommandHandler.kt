@@ -60,7 +60,7 @@ class CommandHandler(private val g: AppGraph) {
             }
             "media_pause" -> g.media.pause()
             "media_resume" -> g.media.resume()
-            "media_stop" -> g.media.stop()
+            "media_stop" -> g.media.stopAll()
             "media_seek" -> g.media.seek(p.double("position"))
             "set_volume" -> g.media.setVolume(p.double("volume").toFloat())
             "set_mute" -> g.media.setMuted(p.bool("muted"))

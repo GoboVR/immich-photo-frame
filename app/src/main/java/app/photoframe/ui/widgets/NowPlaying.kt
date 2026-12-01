@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
@@ -47,9 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.photoframe.AppGraph
 import app.photoframe.ha.HaEntity
+import app.photoframe.media.ExternalPlayback
 import app.photoframe.media.MediaState
-import app.photoframe.ui.glass.Backdrop
-import app.photoframe.ui.glass.GlassSurface
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
@@ -80,20 +80,20 @@ private const val PAUSED_GRACE_MS = 5 * 60_000L
 
 private fun HaEntity.num(key: String) = (attributes[key] as? JsonPrimitive)?.doubleOrNull
 
-fun frameNowPlaying(m: MediaState): NowPlaying? {
+fun frameNowPlaying(m: MediaState, canPrev: Boolean = false, canNext: Boolean = false): NowPlaying? {
     if (m.url == null || m.state == "idle") return null
-    val fallbackTitle = runCatching { Uri.parse(m.url).lastPathSegment }.getOrNull()
+    val fallbackTitle = if (m.url == ExternalPlayback.URL) null else runCatching { Uri.parse(m.url).lastPathSegment }.getOrNull()
         ?.substringBeforeLast('.')?.replace('_', ' ')?.takeIf { it.isNotBlank() }
     return NowPlaying(
         key = "frame",
         title = m.title ?: fallbackTitle ?: "Playing",
         artist = m.artist,
-        source = "On this frame",
+        source = if (m.url == ExternalPlayback.URL) "On this frame · Sendspin" else "On this frame",
         artUrl = m.albumArt,
         playing = m.state == "playing" || m.state == "buffering",
         duration = m.duration, position = m.position,
         positionAt = m.positionUpdatedAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
-        entityId = null, canPrev = false, canNext = false,
+        entityId = null, canPrev = canPrev, canNext = canNext,
     )
 }
 
@@ -140,7 +140,6 @@ fun rememberNowPlaying(media: MediaState, entities: Map<String, HaEntity>, watch
 
 @Composable
 fun NowPlayingCard(
-    backdrop: Backdrop,
     np: NowPlaying,
     g: AppGraph,
     onPlayPause: () -> Unit,
@@ -157,28 +156,30 @@ fun NowPlayingCard(
         (p + drift.coerceAtLeast(0.0)).coerceAtMost(np.duration ?: Double.MAX_VALUE)
     }
 
-    GlassSurface(backdrop, modifier.width(460.dp), cornerRadius = 30.dp, tint = Color.Black.copy(alpha = 0.22f)) {
-        Column(Modifier.padding(14.dp)) {
+    Box(modifier.widthIn(max = 420.dp)) {
+        Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AnimatedContent(np.artUrl, transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(500)) }, label = "art") { url ->
                     Artwork(g, url)
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(np.title, style = GlassText.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(np.title, style = GlassText.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     np.artist?.let { Text(it, style = GlassText.copy(fontSize = 16.sp, color = Color.White.copy(alpha = 0.88f)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     np.source?.let { Text(it, style = GlassText.copy(fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
-                if (np.canPrev) ControlButton(Icons.Rounded.SkipPrevious, 30, onPrev)
-                ControlButton(if (np.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 38, onPlayPause)
-                if (np.canNext) ControlButton(Icons.Rounded.SkipNext, 30, onNext)
-                if (np.entityId == null) ControlButton(Icons.Rounded.Stop, 28, onStop)
+            }
+            Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                if (np.canPrev) ControlButton(Icons.Rounded.SkipPrevious, 28, onPrev)
+                ControlButton(if (np.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 34, onPlayPause)
+                if (np.canNext) ControlButton(Icons.Rounded.SkipNext, 28, onNext)
+                if (np.entityId == null) ControlButton(Icons.Rounded.Stop, 26, onStop)
             }
             val dur = np.duration
             if (pos != null && dur != null && dur > 0) {
                 Spacer(Modifier.height(10.dp))
-                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.22f))) {
-                    Box(Modifier.fillMaxWidth((pos / dur).toFloat().coerceIn(0f, 1f)).height(4.dp).background(Color.White.copy(alpha = 0.9f)))
+                Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.22f))) {
+                    Box(Modifier.fillMaxWidth((pos / dur).toFloat().coerceIn(0f, 1f)).height(2.dp).background(Color.White.copy(alpha = 0.9f)))
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                     Text(fmt(pos), style = GlassText.copy(fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f)), modifier = Modifier.weight(1f))
@@ -198,8 +199,8 @@ private fun ControlButton(icon: ImageVector, size: Int, onClick: () -> Unit) {
 
 @Composable
 private fun Artwork(g: AppGraph, url: String?) {
-    val shape = RoundedCornerShape(16.dp)
-    Box(Modifier.size(76.dp).clip(shape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(Modifier.size(60.dp).clip(shape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.MusicNote, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(34.dp))
         if (url != null) {
             val abs = if (url.startsWith("/")) g.ha.absolute(url) else url

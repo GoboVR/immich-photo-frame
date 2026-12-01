@@ -64,6 +64,12 @@ data class FrameConfig(
     /** Frames per second for the MJPEG (browser) stream; RTSP video runs at the camera's full rate. */
     val cameraFps: Int = 10,
     val rtspPort: Int = 8554,
+    // Sendspin speaker (e.g. a synced player in Music Assistant). Off by default.
+    val sendspinEnabled: Boolean = false,
+    val sendspinPort: Int = 8928,
+    /** Extra latency of the speaker (e.g. Bluetooth), to stay in time with other players. */
+    val sendspinDelayMs: Int = 0,
+    val sendspinRequirePairing: Boolean = false,
     // Server
     val serverPort: Int = 8765,
     val serverTokens: Map<String, String> = emptyMap(), // token -> client name

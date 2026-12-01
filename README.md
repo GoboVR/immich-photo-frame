@@ -45,6 +45,10 @@ Home Assistant is optional: without it you still get the slideshow, clock and ph
 - Watch the tablet's front camera in Home Assistant, in a browser, in Frigate, or in VLC and other viewer apps
 - Only runs while someone is watching, and the frame always shows "Camera is being viewed" while it's live
 
+**Sendspin speaker (optional, off by default)**
+- The frame can be a synced multi-room player for [Sendspin](https://www.sendspin-audio.com/) servers
+  such as [Music Assistant](https://www.music-assistant.io/)
+
 ## What you need
 
 - **An Android tablet** with Android 12 or newer. Android 13+ gets the full glass effect;
@@ -174,6 +178,19 @@ settings → *Home Assistant* → *Load pipelines*.
 
 Entity names follow your frame's name: rename the frame to "Kitchen Frame" and you get
 `media_player.kitchen_frame`, and so on.
+
+## Sendspin speaker
+
+Turn on **Settings → Sendspin speaker** on the frame. Music Assistant finds it on your network and
+asks you to approve it; then it can play on its own or grouped with your other speakers, with the
+title and album art shown on the frame.
+
+- **Pairing** is optional. To pair, choose the token method in Music Assistant and paste the pairing
+  token shown in the frame's settings. Turn on **Require pairing** to refuse unpaired servers.
+- **Out of time with other rooms?** Adjust **Speaker delay compensation** (mainly for Bluetooth or
+  external speakers).
+- Audio is sent uncompressed (about 1.5 Mbit/s), so use a reasonably solid Wi-Fi connection.
+- The connection uses TCP port 8928.
 
 ## Live camera
 

@@ -14,7 +14,11 @@ class Discovery(private val context: Context) {
     private var multicastLock: WifiManager.MulticastLock? = null
 
     @Synchronized
-    fun register(name: String, port: Int, id: String) {
+    fun register(name: String, port: Int, id: String) =
+        register("_photoframe._tcp.", name, port, mapOf("id" to id, "name" to name, "version" to "1", "model" to Build.MODEL))
+
+    @Synchronized
+    fun register(type: String, name: String, port: Int, attributes: Map<String, String>) {
         unregister()
         if (multicastLock == null) {
             multicastLock = context.applicationContext.getSystemService(WifiManager::class.java)
@@ -22,12 +26,9 @@ class Discovery(private val context: Context) {
         }
         val info = NsdServiceInfo().apply {
             serviceName = name
-            serviceType = "_photoframe._tcp."
+            serviceType = type
             setPort(port)
-            setAttribute("id", id)
-            setAttribute("name", name)
-            setAttribute("version", "1")
-            setAttribute("model", Build.MODEL)
+            attributes.forEach { (key, value) -> setAttribute(key, value) }
         }
         val l = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(s: NsdServiceInfo) { Log.i(TAG, "registered ${s.serviceName}") }

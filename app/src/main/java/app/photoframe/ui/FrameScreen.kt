@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -36,7 +39,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -202,59 +206,81 @@ private fun FrameScreen(g: AppGraph, onOpenSettings: () -> Unit) {
         if (screen.nightMode) {
             NightClock(cfg.use24h)
         } else {
-            // ---------------- widgets
-            if (cfg.showClock) ClockWidget(backdrop, cfg.use24h, onLongPress = onOpenSettings, modifier = Modifier.align(Alignment.TopStart).padding(32.dp))
-            if (cfg.showWeather) WeatherWidget(backdrop, cfg.weatherEntity?.let { entities[it] }, forecast, Modifier.align(Alignment.TopEnd).padding(32.dp))
-            Column(Modifier.align(Alignment.BottomStart).padding(32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (cfg.showPhotoInfo && assist.visible.not()) PhotoInfoWidget(backdrop, slide?.asset)
-                AnimatedVisibility(cfg.showNowPlaying && nowPlaying != null,
-                    enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
-                    // Keep showing the last value while animating out.
-                    val np = remember { mutableStateOf(nowPlaying) }
-                    if (nowPlaying != null) np.value = nowPlaying
-                    np.value?.let { cur ->
-                        NowPlayingCard(
-                            backdrop, cur, g,
-                            onPlayPause = {
-                                scope.launch {
-                                    runCatching {
-                                        if (cur.entityId == null) { if (cur.playing) g.media.pause() else g.media.resume() }
-                                        else g.ha.callService("media_player", "media_play_pause", cur.entityId)
-                                    }
-                                }
-                            },
-                            onPrev = { cur.entityId?.let { id -> scope.launch { runCatching { g.ha.callService("media_player", "media_previous_track", id) } } } },
-                            onNext = { cur.entityId?.let { id -> scope.launch { runCatching { g.ha.callService("media_player", "media_next_track", id) } } } },
-                            onStop = { scope.launch { g.media.stop() } },
-                        )
+            // ---------------- widgets: type straight on the photo, over a soft shade
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.6f)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+            )
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val large = maxHeight >= 600.dp
+                val edge = if (large) 48.dp else 28.dp
+                Row(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(edge),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (cfg.showClock) ClockWidget(cfg.use24h, large, onLongPress = onOpenSettings)
+                        if (cfg.showPhotoInfo && assist.visible.not()) PhotoInfoWidget(slide?.asset)
                     }
-                }
-            }
-
-            Row(
-                Modifier.align(Alignment.BottomEnd).padding(32.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                AnimatedVisibility(controlsVisible && cfg.showControls && cfg.controlEntities.isNotEmpty(), enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        cfg.controlEntities.take(5).mapNotNull { entities[it] }.forEach { e ->
-                            ControlTile(backdrop, e) { lastTouch = System.currentTimeMillis(); scope.launch { runCatching { g.ha.toggle(e) } } }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (cfg.showWeather) WeatherWidget(cfg.weatherEntity?.let { entities[it] }, forecast, large)
+                        AnimatedVisibility(cfg.showNowPlaying && nowPlaying != null,
+                            enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+                            // Keep showing the last value while animating out.
+                            val np = remember { mutableStateOf(nowPlaying) }
+                            if (nowPlaying != null) np.value = nowPlaying
+                            np.value?.let { cur ->
+                                NowPlayingCard(
+                                    cur, g,
+                                    onPlayPause = {
+                                        scope.launch {
+                                            runCatching {
+                                                if (cur.entityId == null) { if (cur.playing) g.media.pause() else g.media.resume() }
+                                                else g.ha.callService("media_player", "media_play_pause", cur.entityId)
+                                            }
+                                        }
+                                    },
+                                    onPrev = {
+                                        val id = cur.entityId
+                                        if (id == null) g.media.previous()
+                                        else scope.launch { runCatching { g.ha.callService("media_player", "media_previous_track", id) } }
+                                    },
+                                    onNext = {
+                                        val id = cur.entityId
+                                        if (id == null) g.media.next()
+                                        else scope.launch { runCatching { g.ha.callService("media_player", "media_next_track", id) } }
+                                    },
+                                    onStop = { scope.launch { g.media.stopAll() } },
+                                )
+                            }
                         }
-                    }
-                }
-                AnimatedVisibility(controlsVisible, enter = fadeIn(), exit = fadeOut()) {
-                    GlassCircleButton(backdrop, Icons.Rounded.Settings, size = 56) { onOpenSettings() }
-                }
-                if (isVideoSlide && !screen.nightMode) {
-                    GlassCircleButton(backdrop, if (videoSound) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, size = 56) {
-                        videoSound = !videoSound; soundHint = false
-                    }
-                }
-                if (haStatus != HaClient.Status.DISABLED) {
-                    val listening = assist.phase == AssistPhase.LISTENING
-                    GlassCircleButton(backdrop, Icons.Rounded.Mic, tint = if (listening) Color(0xFF5AA9FF).copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.12f)) {
-                        lastTouch = System.currentTimeMillis(); g.assist.start()
+                        Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        AnimatedVisibility(controlsVisible && cfg.showControls && cfg.controlEntities.isNotEmpty(), enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                cfg.controlEntities.take(5).mapNotNull { entities[it] }.forEach { e ->
+                                    ControlTile(backdrop, e) { lastTouch = System.currentTimeMillis(); scope.launch { runCatching { g.ha.toggle(e) } } }
+                                }
+                            }
+                        }
+                        AnimatedVisibility(controlsVisible, enter = fadeIn(), exit = fadeOut()) {
+                            GlassCircleButton(backdrop, Icons.Rounded.Settings, size = 56) { onOpenSettings() }
+                        }
+                        if (isVideoSlide && !screen.nightMode) {
+                            GlassCircleButton(backdrop, if (videoSound) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, size = 56) {
+                                videoSound = !videoSound; soundHint = false
+                            }
+                        }
+                        if (haStatus != HaClient.Status.DISABLED) {
+                            val listening = assist.phase == AssistPhase.LISTENING
+                            GlassCircleButton(backdrop, Icons.Rounded.Mic, tint = if (listening) Color(0xFF5AA9FF).copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.12f)) {
+                                lastTouch = System.currentTimeMillis(); g.assist.start()
+                            }
+                        }
+                        }
                     }
                 }
             }
@@ -281,7 +307,7 @@ private fun FrameScreen(g: AppGraph, onOpenSettings: () -> Unit) {
 
         // ---------------- status card when there are no photos yet
         if (slide == null && !mediaState.visual) {
-            StatusCard(backdrop, status, error, onOpenSettings, Modifier.align(Alignment.Center))
+            StatusCard(status, error, onOpenSettings, Modifier.align(Alignment.TopStart).padding(32.dp))
         }
 
         // ---------------- overlays
@@ -370,23 +396,21 @@ private fun EmptyBackground() {
 }
 
 @Composable
-private fun StatusCard(backdrop: Backdrop, status: SlideshowStatus, error: String?, onOpenSettings: () -> Unit, modifier: Modifier) {
-    GlassSurface(backdrop, modifier, cornerRadius = 36.dp, tint = Color.Black.copy(alpha = 0.2f)) {
-        Column(Modifier.padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            val (title, body) = when (status) {
-                SlideshowStatus.NOT_CONFIGURED -> "Welcome to your photo frame" to "Connect it to Immich to start showing photos."
-                SlideshowStatus.LOADING -> "Loading photos…" to "Talking to Immich"
-                SlideshowStatus.EMPTY -> "No photos found" to "Pick an album or person in settings."
-                SlideshowStatus.ERROR -> "Couldn't reach Immich" to (error ?: "Check the server address and API key.")
-                SlideshowStatus.READY -> "" to ""
-            }
-            Text(title, style = GlassText.copy(fontSize = 30.sp, fontWeight = FontWeight.Medium))
-            Spacer(Modifier.height(8.dp))
-            Text(body, style = GlassText.copy(fontSize = 18.sp, color = Color.White.copy(alpha = 0.85f)))
-            if (status != SlideshowStatus.LOADING) {
-                Spacer(Modifier.height(24.dp))
-                Button(onClick = onOpenSettings) { Text("Open settings") }
-            }
+private fun StatusCard(status: SlideshowStatus, error: String?, onOpenSettings: () -> Unit, modifier: Modifier) {
+    Column(modifier.widthIn(max = 520.dp)) {
+        val (title, body) = when (status) {
+            SlideshowStatus.NOT_CONFIGURED -> "No photos yet" to "Connect to Immich to start the slideshow."
+            SlideshowStatus.LOADING -> "Loading photos…" to "Talking to Immich"
+            SlideshowStatus.EMPTY -> "No photos found" to "Pick an album or person in settings."
+            SlideshowStatus.ERROR -> "Couldn't reach Immich" to (error ?: "Check the server address and API key.")
+            SlideshowStatus.READY -> "" to ""
+        }
+        Text(title, style = GlassText.copy(fontSize = 34.sp, fontWeight = FontWeight.Light))
+        Spacer(Modifier.height(6.dp))
+        Text(body, style = GlassText.copy(fontSize = 17.sp, color = Color.White.copy(alpha = 0.75f)))
+        if (status != SlideshowStatus.LOADING && status != SlideshowStatus.READY) {
+            Spacer(Modifier.height(18.dp))
+            OutlinedButton(onClick = onOpenSettings, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text("Open settings") }
         }
     }
 }

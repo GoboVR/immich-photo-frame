@@ -50,6 +50,22 @@ data class MediaState(
     val visual: Boolean get() = url != null && (content == "video" || content == "image")
 }
 
+/** Playback driven from elsewhere (Sendspin), shown as the frame's own media. */
+data class ExternalPlayback(
+    val playing: Boolean,
+    val title: String?,
+    val artist: String?,
+    val albumArt: String?,
+    val duration: Double?,
+    val position: Double?,
+    val canNext: Boolean,
+    val canPrevious: Boolean,
+    /** play | pause | stop | next | previous */
+    val command: (String) -> Unit,
+) {
+    companion object { const val URL = "sendspin://stream" }
+}
+
 /** Decide what HA sent us. Explicit mime wins, then HA's media type, then the URL. */
 fun mediaKind(url: String, mime: String?, mediaType: String?): String {
     val m = mime?.lowercase().orEmpty()
@@ -85,6 +101,18 @@ class MediaEngine(private val context: Context, private val scope: CoroutineScop
     private val _state = MutableStateFlow(MediaState())
     val state: StateFlow<MediaState> = _state
     val ended = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+
+    @Volatile var external: ExternalPlayback? = null; private set
+    private val _ducking = MutableStateFlow(1f)
+    /** Volume factor other audio outputs should apply (Assist, announcements, video sound). */
+    val ducking: StateFlow<Float> = _ducking
+    /** Fires when the frame's own player takes over the speaker. */
+    val localPlayback = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    fun setExternal(playback: ExternalPlayback?) {
+        external = playback
+        scope.launch(Dispatchers.Main) { publish() }
+    }
 
     fun start() {
         scope.launch(Dispatchers.Main) {
@@ -132,7 +160,12 @@ class MediaEngine(private val context: Context, private val scope: CoroutineScop
         }
         val isImage = meta.content == "image"
         val dur = if (isImage) null else music.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
-        val next = meta.copy(
+        val ext = external.takeIf { meta.url == null }
+        val next = if (ext != null) MediaState(
+            state = if (ext.playing) "playing" else "paused", url = ExternalPlayback.URL,
+            title = ext.title, artist = ext.artist, albumArt = ext.albumArt,
+            duration = ext.duration, position = ext.position, volume = vol, muted = muted,
+        ) else meta.copy(
             state = st, volume = vol, muted = muted, duration = dur,
             position = if (meta.url != null && !isImage) music.currentPosition / 1000.0 else null,
         )
@@ -146,7 +179,7 @@ class MediaEngine(private val context: Context, private val scope: CoroutineScop
         val expected = prev.position?.let { p ->
             if (prev.state == "playing" && prevStamp != null) p + (now.toEpochMilli() - prevStamp.toEpochMilli()) / 1000.0 else p
         }
-        val fresh = prev.state != next.state || prev.url != next.url || prevStamp == null || expected == null ||
+        val fresh = prev.state != next.state || prev.url != next.url || prev.title != next.title || prevStamp == null || expected == null ||
             next.position == null || kotlin.math.abs(expected - next.position) > 1.5
         _state.value = when {
             next.url == null || next.position == null -> next.copy(positionUpdatedAt = null)
@@ -165,6 +198,8 @@ class MediaEngine(private val context: Context, private val scope: CoroutineScop
     ) = main {
         autoStop?.cancel()
         val kind = mediaKind(url, mime, mediaType)
+        // Pictures are silent, so music from elsewhere can keep going under them.
+        if (kind != "image" && external != null) { external = null; localPlayback.tryEmit(Unit) }
         meta = MediaState(url = url, title = title, artist = artist, albumArt = albumArt, content = kind,
             refreshSec = refreshSec?.takeIf { kind == "image" })
         if (kind == "image") {
@@ -201,8 +236,14 @@ class MediaEngine(private val context: Context, private val scope: CoroutineScop
         if (view != null) music.setVideoTextureView(view) else music.clearVideoSurface()
     }
 
-    suspend fun pause() = main { music.pause(); publish() }
-    suspend fun resume() = main { music.play(); publish() }
+    private fun remote() = external.takeIf { meta.url == null }
+    suspend fun pause() = main { remote()?.command?.invoke("pause") ?: music.pause(); publish() }
+    suspend fun resume() = main { remote()?.command?.invoke("play") ?: music.play(); publish() }
+    fun next() { remote()?.command?.invoke("next") }
+    fun previous() { remote()?.command?.invoke("previous") }
+    /** Stop for the user (card button, Home Assistant): also stops a Sendspin group. */
+    suspend fun stopAll() { remote()?.command?.invoke("stop"); stop() }
+
     suspend fun stop() = main { autoStop?.cancel(); music.stop(); music.clearMediaItems(); meta = MediaState(); publish() }
     suspend fun seek(seconds: Double) = main { music.seekTo((seconds * 1000).toLong()); publish() }
 
@@ -218,7 +259,7 @@ class MediaEngine(private val context: Context, private val scope: CoroutineScop
     }
 
     /** Duck music to [level] (1 = normal). Used during Assist listening. */
-    suspend fun duck(level: Float) = main { if (::music.isInitialized) music.volume = level }
+    suspend fun duck(level: Float) = main { _ducking.value = level; if (::music.isInitialized) music.volume = level }
 
     /**
      * Play an announcement (TTS, doorbell…) over the music, ducking it, and suspend until
@@ -233,6 +274,7 @@ class MediaEngine(private val context: Context, private val scope: CoroutineScop
         main {
             announcing++
             music.volume = 0.15f
+            _ducking.value = 0.15f
             announcer.addListener(listener)
             announcer.setMediaItem(MediaItem.fromUri(url))
             announcer.prepare()
@@ -243,7 +285,7 @@ class MediaEngine(private val context: Context, private val scope: CoroutineScop
         } finally {
             main {
                 announcer.removeListener(listener)
-                if (--announcing == 0) { music.volume = 1f; announcer.stop() }
+                if (--announcing == 0) { music.volume = 1f; _ducking.value = 1f; announcer.stop() }
             }
         }
     }

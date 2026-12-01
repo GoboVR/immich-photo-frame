@@ -64,7 +64,7 @@ android {
     packaging {
         resources.excludes += setOf(
             "META-INF/INDEX.LIST", "META-INF/io.netty.versions.properties",
-            "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*",
+            "META-INF/DEPENDENCIES", "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/LICENSE*", "META-INF/NOTICE*",
         )
     }
 }
@@ -99,6 +99,9 @@ dependencies {
     implementation("io.ktor:ktor-server-core:2.3.12")
     implementation("io.ktor:ktor-server-cio:2.3.12")
     implementation("io.ktor:ktor-server-websockets:2.3.12")
+
+    // X25519 for Sendspin encryption (Android only has it built in from 13).
+    implementation("org.bouncycastle:bcprov-jdk18on:1.79")
 
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 

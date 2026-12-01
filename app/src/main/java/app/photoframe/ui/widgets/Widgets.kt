@@ -75,24 +75,19 @@ val GlassText = TextStyle(color = Color.White, shadow = soft)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun ClockWidget(backdrop: Backdrop, use24h: Boolean, onLongPress: () -> Unit, modifier: Modifier = Modifier) {
+fun ClockWidget(use24h: Boolean, large: Boolean, onLongPress: () -> Unit, modifier: Modifier = Modifier) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) { while (true) { now = LocalDateTime.now(); delay(1000L - System.currentTimeMillis() % 1000) } }
     val time = now.format(DateTimeFormatter.ofPattern(if (use24h) "HH:mm" else "h:mm"))
     val ampm = if (use24h) "" else now.format(DateTimeFormatter.ofPattern("a", Locale.getDefault()))
     val date = now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()))
-    GlassSurface(
-        backdrop,
-        modifier.combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}, onLongClick = onLongPress),
-        cornerRadius = 32.dp,
-    ) {
-        Column(Modifier.padding(horizontal = 28.dp, vertical = 18.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(time, style = GlassText.copy(fontSize = 72.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp))
-                if (ampm.isNotEmpty()) Text(" $ampm", style = GlassText.copy(fontSize = 22.sp, fontWeight = FontWeight.Medium), modifier = Modifier.padding(bottom = 14.dp))
-            }
-            Text(date, style = GlassText.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.9f)))
+    val size = if (large) 136 else 92
+    Column(modifier.combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}, onLongClick = onLongPress)) {
+        Row {
+            Text(time, style = GlassText.copy(fontSize = size.sp, fontWeight = FontWeight.Thin, letterSpacing = (-3).sp), modifier = Modifier.alignByBaseline())
+            if (ampm.isNotEmpty()) Text(" $ampm", style = GlassText.copy(fontSize = (size / 5).sp, fontWeight = FontWeight.Light), modifier = Modifier.alignByBaseline())
         }
+        Text(date, style = GlassText.copy(fontSize = if (large) 26.sp else 20.sp, fontWeight = FontWeight.Light), modifier = Modifier.padding(start = 4.dp))
     }
 }
 
@@ -122,16 +117,16 @@ fun conditionLabel(c: String?): String = when (c) {
 }
 
 @Composable
-fun WeatherWidget(backdrop: Backdrop, entity: HaEntity?, forecast: List<JsonObject>, modifier: Modifier = Modifier) {
+fun WeatherWidget(entity: HaEntity?, forecast: List<JsonObject>, large: Boolean, modifier: Modifier = Modifier) {
     if (entity == null) return
     val temp = (entity.attributes["temperature"] as? JsonPrimitive)?.doubleOrNull
     val unit = entity.attr("temperature_unit") ?: "°"
-    GlassSurface(backdrop, modifier, cornerRadius = 32.dp) {
-        Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.End) {
+    Box(modifier) {
+        Column(horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(weatherIcon(entity.state), null, tint = Color.White, modifier = Modifier.size(44.dp))
                 Spacer(Modifier.width(12.dp))
-                Text(temp?.let { "${it.roundToInt()}°" } ?: "–", style = GlassText.copy(fontSize = 52.sp, fontWeight = FontWeight.Light))
+                Text(temp?.let { "${it.roundToInt()}°" } ?: "–", style = GlassText.copy(fontSize = if (large) 64.sp else 48.sp, fontWeight = FontWeight.Thin))
             }
             val today = forecast.firstOrNull()
             val hiLo = today?.let {
@@ -139,8 +134,8 @@ fun WeatherWidget(backdrop: Backdrop, entity: HaEntity?, forecast: List<JsonObje
                 val lo = (it["templow"] as? JsonPrimitive)?.doubleOrNull?.roundToInt()
                 if (hi != null && lo != null) "  H $hi°  L $lo°" else ""
             } ?: ""
-            Text(conditionLabel(entity.state) + hiLo, style = GlassText.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium))
-            if (forecast.size > 1) {
+            Text(conditionLabel(entity.state) + hiLo, style = GlassText.copy(fontSize = 18.sp, fontWeight = FontWeight.Light))
+            if (large && forecast.size > 1) {
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     forecast.drop(1).take(4).forEach { day ->
@@ -162,27 +157,19 @@ fun WeatherWidget(backdrop: Backdrop, entity: HaEntity?, forecast: List<JsonObje
 // ------------------------------------------------------------------ photo info
 
 @Composable
-fun PhotoInfoWidget(backdrop: Backdrop, asset: Asset?, modifier: Modifier = Modifier) {
+fun PhotoInfoWidget(asset: Asset?, modifier: Modifier = Modifier) {
     if (asset == null) return
     val date = asset.takenAt?.let { raw ->
         runCatching { OffsetDateTime.parse(raw).toLocalDate() }.getOrNull()
             ?: runCatching { LocalDate.parse(raw.take(10)) }.getOrNull()
     }?.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
     val place = listOfNotNull(asset.city, asset.country?.takeIf { asset.city == null } ?: asset.state).distinct().joinToString(", ")
-    val primary = asset.memoryLabel ?: date
-    val secondary = listOfNotNull(place.ifBlank { null }, if (asset.memoryLabel != null) date else null).joinToString(" · ")
-    if (primary == null && secondary.isBlank()) return
+    val line = listOfNotNull(asset.memoryLabel, place.ifBlank { null }, date).joinToString("  ·  ")
+    if (line.isBlank() && asset.description == null) return
     AnimatedContent(asset.id, transitionSpec = { fadeIn(tween(800)) togetherWith fadeOut(tween(800)) }, modifier = modifier, label = "photoinfo") { _ ->
-        GlassSurface(backdrop, cornerRadius = 22.dp) {
-            Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (asset.memoryLabel != null) Icons.Rounded.History else Icons.Rounded.Place, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.widthIn(max = 420.dp)) {
-                    primary?.let { Text(it, style = GlassText.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    if (secondary.isNotBlank()) Text(secondary, style = GlassText.copy(fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    asset.description?.let { Text(it, style = GlassText.copy(fontSize = 14.sp), maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                }
-            }
+        Column(Modifier.widthIn(max = 460.dp).padding(start = 4.dp)) {
+            asset.description?.let { Text(it, style = GlassText.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (line.isNotBlank()) Text(line, style = GlassText.copy(fontSize = 15.sp, color = Color.White.copy(alpha = 0.75f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

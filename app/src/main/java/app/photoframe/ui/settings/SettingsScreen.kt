@@ -57,7 +57,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -272,6 +274,32 @@ fun SettingsScreen(g: AppGraph, onClose: () -> Unit) {
                             SwitchRow("HD (1280×720, more bandwidth)", cfg.cameraHd) { v -> upd { it.copy(cameraHd = v) } }
                             SliderRow("Browser/MJPEG frames per second", cfg.cameraFps.toFloat(), 2f..20f, { "${it.toInt()}" }) { v -> upd { it.copy(cameraFps = v.toInt()) } }
                         }
+                    }
+                }
+
+                // ------------------------------------------------------ sendspin
+                Section("Sendspin speaker") {
+                    SwitchRow("Play synced audio (Sendspin)", cfg.sendspinEnabled) { v -> upd { it.copy(sendspinEnabled = v) } }
+                    Text(
+                        "Lets Music Assistant and other Sendspin servers use the frame as a speaker, in sync with your other rooms. " +
+                            "The server finds the frame by itself; approve it there.",
+                        color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (cfg.sendspinEnabled) {
+                        SliderRow("Speaker delay compensation", cfg.sendspinDelayMs.toFloat(), 0f..1000f, { "${it.toInt()} ms" }) { v -> upd { it.copy(sendspinDelayMs = v.toInt()) } }
+                        SwitchRow("Require pairing", cfg.sendspinRequirePairing) { v -> upd { it.copy(sendspinRequirePairing = v) } }
+                        var revision by remember { mutableStateOf(0) }
+                        val token = remember(revision) { g.sendspin.store.pairingToken }
+                        Text("Pairing token (paste into the server to pair):")
+                        SelectionContainer { Text(token, style = MaterialTheme.typography.bodySmall) }
+                        val clipboard = LocalClipboardManager.current
+                        var copied by remember(token) { mutableStateOf(false) }
+                        Button(onClick = { clipboard.setText(AnnotatedString(token)); copied = true }) {
+                            Text(if (copied) "Copied" else "Copy token")
+                        }
+                        OutlinedButton(onClick = {
+                            g.sendspin.store.reset(); revision++
+                        }) { Text("Forget paired servers, new token") }
                     }
                 }
 

@@ -16,6 +16,7 @@ import app.photoframe.device.ScreenController
 import app.photoframe.ha.HaClient
 import app.photoframe.immich.ImmichClient
 import app.photoframe.media.MediaEngine
+import app.photoframe.sendspin.SendspinPlayer
 import app.photoframe.server.CommandHandler
 import app.photoframe.server.Discovery
 import app.photoframe.server.FrameServer
@@ -90,6 +91,7 @@ class AppGraph(val app: Application) {
     val slideshow = SlideshowController(app, scope, config, immich, imageLoader)
         .also { s -> s.hold = { media.state.value.visual } } // don't advance under a video/image
     val media = MediaEngine(app, scope)
+    val sendspin = SendspinPlayer(app, scope, config, media)
     val mic = AudioCapture()
     val assist = AssistController(app, scope, config, ha, media, mic)
     val device = DeviceMonitor(app, scope)
@@ -110,6 +112,7 @@ class AppGraph(val app: Application) {
         device.start()
         screen.start()
         media.start()
+        sendspin.start()
         slideshow.start()
         assist.startWakeWordWatcher()
         // RTSP server for the live camera (H.264).
