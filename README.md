@@ -1,5 +1,11 @@
 # Immich Photo Frame
 
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
+![Platform: Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-app-7F52FF?logo=kotlin&logoColor=white)
+![Mostly coded by Claude Code](https://img.shields.io/badge/mostly%20coded%20by-Claude%20Code-D97757)
+![Last commit](https://img.shields.io/github/last-commit/GoboVR/immich-photo-frame)
+
 Turn an Android tablet into a digital photo frame that shows your own photos and videos from
 [Immich](https://immich.app), with a voice assistant, glassy widgets, and full
 [Home Assistant](https://www.home-assistant.io) control. Home Assistant can use it as a speaker,
@@ -7,12 +13,8 @@ a screen for camera feeds, and more.
 
 Home Assistant is optional: without it you still get the slideshow, clock and photo info.
 
-> [!NOTE]
-> **AI notice:** this project was written with substantial help from an AI coding assistant
-> ([Claude](https://claude.ai) by Anthropic, via Claude Code). The code, tests and docs were
-> generated and iterated on with the AI and then tested on real hardware by the author. It works
-> well for us, but please review it before you rely on it, and report anything odd in
-> [Issues](https://github.com/GoboVR/immich-photo-frame/issues).
+> [!WARNING]
+> **Mostly coded by Claude Code.** This project was written mostly by an AI coding assistant and only lightly reviewed by a human. It runs on your tablet and talks to your Immich and Home Assistant, so read the code and test it on a spare device before you rely on it, and keep it on your home network.
 
 ## Features
 
